@@ -43,7 +43,7 @@ export async function listTables(
     SELECT
       s.name AS schema_name,
       t.name AS table_name,
-      p.rows AS row_count
+      SUM(p.rows) AS row_count
     FROM sys.tables t
     INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
     INNER JOIN sys.partitions p ON t.object_id = p.object_id AND p.index_id IN (0, 1)
@@ -54,7 +54,7 @@ export async function listTables(
     query += ' WHERE s.name = @schema';
   }
 
-  query += ' ORDER BY s.name, t.name';
+  query += ' GROUP BY s.name, t.name ORDER BY s.name, t.name';
 
   const result = await req.query(query);
   return result.recordset as TableInfo[];
@@ -72,6 +72,11 @@ export async function getTableSchema(
 
   if (table.includes('.')) {
     const parts = table.split('.');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+      throw new Error(
+        `Invalid table name "${table}". Use "table" or "schema.table" format (e.g. "Orders" or "dbo.Orders").`,
+      );
+    }
     schemaName = parts[0];
     tableName = parts[1];
   }
