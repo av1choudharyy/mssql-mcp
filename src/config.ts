@@ -9,7 +9,7 @@ export interface DbConfig {
   user?: string;
   password?: string;
   trustedConnection: boolean;
-  driver: string;
+  driver?: string; // only set when trustedConnection: true
 }
 
 export type DbConfigs = Record<string, DbConfig>;
@@ -37,22 +37,25 @@ function detectDriver(): string {
   );
 }
 
-function buildConfig(key: string, server: string, prefix: string, detectedDriver: string): DbConfig {
+let cachedDriver: string | undefined;
+
+function getDetectedDriver(): string {
+  if (!cachedDriver) cachedDriver = detectDriver();
+  return cachedDriver;
+}
+
+function buildConfig(key: string, server: string, prefix: string): DbConfig {
   const user = process.env[`${prefix}USER`];
   const password = process.env[`${prefix}PASSWORD`];
-  const driver = process.env[`${prefix}DRIVER`] ?? process.env.MSSQL_DRIVER ?? detectedDriver;
 
   if ((user && !password) || (!user && password)) {
     throw new Error(`"${key}": ${prefix}USER and ${prefix}PASSWORD must both be set for SQL auth.`);
   }
 
   const hasSqlAuth = !!(user && password);
-
-  if (!hasSqlAuth && !driver) {
-    throw new Error(
-      `"${key}": provide either ${prefix}USER + ${prefix}PASSWORD (SQL auth) or MSSQL_DRIVER (Windows auth).`,
-    );
-  }
+  const driver = hasSqlAuth
+    ? undefined
+    : process.env[`${prefix}DRIVER`] ?? process.env.MSSQL_DRIVER ?? getDetectedDriver();
 
   return {
     server,
@@ -65,8 +68,6 @@ function buildConfig(key: string, server: string, prefix: string, detectedDriver
 }
 
 export function loadDbConfigs(): DbConfigs {
-  const detectedDriver = detectDriver();
-
   const multiKeys = Object.keys(process.env).flatMap((k) => {
     const m = k.match(/^MSSQL_(.+)_SERVER$/);
     return m ? [m[1]] : [];
@@ -76,7 +77,7 @@ export function loadDbConfigs(): DbConfigs {
     const configs: DbConfigs = {};
     for (const key of multiKeys) {
       const prefix = `MSSQL_${key}_`;
-      configs[key.toLowerCase()] = buildConfig(key.toLowerCase(), process.env[`${prefix}SERVER`]!, prefix, detectedDriver);
+      configs[key.toLowerCase()] = buildConfig(key.toLowerCase(), process.env[`${prefix}SERVER`]!, prefix);
     }
     return configs;
   }
@@ -84,5 +85,5 @@ export function loadDbConfigs(): DbConfigs {
   const server = process.env.MSSQL_SERVER;
   if (!server) throw new Error('MSSQL_SERVER is required.');
 
-  return { default: buildConfig('default', server, 'MSSQL_', detectedDriver) };
+  return { default: buildConfig('default', server, 'MSSQL_') };
 }

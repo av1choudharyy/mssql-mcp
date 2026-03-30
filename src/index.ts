@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import sql from 'mssql/msnodesqlv8';
+import sql from 'mssql';
 import { z } from 'zod';
 import { loadDbConfigs, type DbConfig, type DbConfigs } from './config';
 
@@ -39,12 +39,23 @@ async function getPool(key: string, config: DbConfig): Promise<sql.ConnectionPoo
   if (pending.has(key)) return pending.get(key)!;
 
   const promise = (async () => {
-    const server = config.port ? `${config.server},${config.port}` : config.server;
-    const auth = config.trustedConnection
-      ? 'Trusted_Connection=Yes'
-      : `Uid={${config.user}};Pwd={${config.password}}`;
-    const connectionString = `Driver={${config.driver}};Server={${server}};${auth};Encrypt=No;TrustServerCertificate=Yes`;
-    const pool = new sql.ConnectionPool({ connectionString } as unknown as sql.config);
+    let pool: sql.ConnectionPool;
+    if (config.trustedConnection) {
+      // Windows auth: use msnodesqlv8 native ODBC driver (Windows only)
+      const { default: sqlNative } = await import('mssql/msnodesqlv8');
+      const srv = config.port ? `${config.server},${config.port}` : config.server;
+      const connectionString = `Driver={${config.driver}};Server={${srv}};Trusted_Connection=Yes;Encrypt=No;TrustServerCertificate=Yes`;
+      pool = new sqlNative.ConnectionPool({ connectionString } as unknown as sql.config) as unknown as sql.ConnectionPool;
+    } else {
+      // SQL auth: use tedious (cross-platform, no native binary needed)
+      pool = new sql.ConnectionPool({
+        server: config.server,
+        port: config.port,
+        user: config.user,
+        password: config.password,
+        options: { trustServerCertificate: true, encrypt: false },
+      });
+    }
     pool.on('error', () => {}); // prevent unhandled error events from crashing
     try {
       await pool.connect();

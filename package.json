@@ -1,7 +1,7 @@
 {
   "name": "mssql-mcp",
   "version": "1.0.0",
-  "description": "MCP server for Microsoft SQL Server — Windows Auth and SQL Auth via msnodesqlv8",
+  "description": "MCP server for Microsoft SQL Server — SQL Auth (cross-platform) and Windows Auth (Windows only)",
   "main": "dist/index.js",
   "bin": {
     "mssql-mcp": "./dist/index.js"
@@ -27,7 +27,6 @@
     "vitest": "^3.0.0"
   },
   "engines": {
-    "node": ">=18.0.0",
-    "os": "win32"
+    "node": ">=18.0.0"
   }
 }
